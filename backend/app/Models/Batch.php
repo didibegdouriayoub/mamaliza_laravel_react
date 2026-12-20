@@ -15,6 +15,7 @@ class Batch extends Model
         'lot',
         'status',
         'input_materials',
+        'emballage_used',
         'output_quantity',
         'output_unit',
         'quality_score',
@@ -39,6 +40,7 @@ class Batch extends Model
 
     protected $casts = [
         'input_materials' => 'array',
+        'emballage_used' => 'array',
         'started_at' => 'date',
         'completed_at' => 'date',
     ];

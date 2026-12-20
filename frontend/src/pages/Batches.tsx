@@ -21,7 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { recipeService } from '@/services/recipeService';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { allocateByStock, overAllocated, missingInBatch } from '@/lib/batchStock';
+import { allocateByStock, overAllocated, missingInBatch, editShortfalls } from '@/lib/batchStock';
 import { cn } from '@/lib/utils';
 import { formatDate } from '@/lib/formatDate';
 
@@ -58,7 +58,12 @@ export default function Batches() {
   // View batch + update recipe
   const [qualityControls, setQualityControls] = useState<QualityControl[]>([]);
   const [viewBatch, setViewBatch] = useState<Batch | null>(null);
-  const [viewMode, setViewMode] = useState<'detail' | 'edit-recipe'>('detail');
+  const [viewMode, setViewMode] = useState<'detail' | 'edit-recipe' | 'edit-batch'>('detail');
+  // Editing a saved batch (ingredients, output, date)
+  const [editIngs, setEditIngs] = useState<BatchDraftIngredient[]>([]);
+  const [editOutput, setEditOutput] = useState('');
+  const [editDate, setEditDate] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
   // recipe edit fields
   const [rName, setRName] = useState('');
   const [rDescription, setRDescription] = useState('');
@@ -364,6 +369,7 @@ export default function Batches() {
   const handleCreate = async () => {
     const recipe = selectedRecipe;
     if (!recipe) return;
+    let createdGroupId: string | null = null;
     try {
       // 1. Create the group
       const group = await batchGroupService.create({
@@ -376,6 +382,7 @@ export default function Batches() {
         date: groupDate,
         leftoverKg: Number(groupLeftover) || 0,
       });
+      createdGroupId = String(group.id);
 
       // 2. Create each batch linked to the group
       const printBatches: PrintData['batches'] = [];
@@ -408,7 +415,18 @@ export default function Batches() {
       loadData();
       printBatchGroup({ recipe, batches: printBatches, groupId: String(group.id) });
     } catch (err: any) {
-      toast({ title: 'Create failed', description: err.message || 'An error occurred.', variant: 'destructive' });
+      // Something failed half way: undo what was already saved (deleting the group gives the stock back)
+      // so nothing is left half done, and the form stays open with everything typed.
+      let undone = false;
+      if (createdGroupId) {
+        try { await batchGroupService.delete(createdGroupId); undone = true; } catch { /* reported below */ }
+        loadData();
+      }
+      toast({
+        title: 'Create failed',
+        description: `${err.message || 'An error occurred.'}${createdGroupId ? (undone ? ' Nothing was saved and the stock was given back — fix it and try again.' : ' Some batches may have been saved: check the list.') : ''}`,
+        variant: 'destructive',
+      });
     }
   };
 
@@ -429,6 +447,43 @@ export default function Batches() {
       loadData();
     } catch (err: any) {
       toast({ title: 'Delete failed', description: err.message, variant: 'destructive' });
+    }
+  };
+
+  const openEditBatch = (b: Batch) => {
+    setEditIngs((b.inputMaterials ?? []).map(m => ({
+      materialId: String((m as any).materialId ?? ''), materialName: m.materialName, quantity: Number(m.quantity) || 0,
+      unit: m.unit, unitPrice: m.unitPrice, lot: (m as any).lot,
+    })));
+    setEditOutput(String(b.outputQuantity ?? ''));
+    setEditDate(String(b.startedAt ?? '').slice(0, 10));
+    setViewMode('edit-batch');
+  };
+
+  const setEditMaterial = (idx: number, materialId: string) => {
+    const mat = inventory.find(m => String(m.id) === String(materialId));
+    if (!mat) return;
+    setEditIngs(prev => prev.map((ing, j) => j === idx
+      ? { ...ing, materialId: String(mat.id), materialName: mat.name, unit: mat.unit, unitPrice: mat.price, lot: mat.lot || undefined } : ing));
+  };
+
+  const handleSaveBatchEdit = async () => {
+    if (!viewBatch) return;
+    setSavingEdit(true);
+    try {
+      await batchService.update(viewBatch.id, {
+        inputMaterials: editIngs.filter(i => i.materialId) as any,
+        outputQuantity: Number(editOutput) || 0,
+        startedAt: editDate || undefined,
+      } as any);
+      toast({ title: 'Batch updated', description: 'Stock was adjusted by the difference.' });
+      setViewBatch(null);
+      setViewMode('detail');
+      loadData();
+    } catch (err: any) {
+      toast({ title: 'Update failed', description: err.message || 'An error occurred.', variant: 'destructive' });
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -635,8 +690,13 @@ export default function Batches() {
       </div>
 
       {/* Create dialog — 2 steps */}
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <Dialog open={formOpen} onOpenChange={v => {
+        // closing step 2 throws the whole form away: ask first
+        if (!v && createStep === 2 && !window.confirm('Close this form? The batches you are filling in will be lost.')) return;
+        setFormOpen(v);
+      }}>
+        {/* a click outside or Escape never closes it: only Cancel / the X (with a question on step 2) */}
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" onInteractOutside={e => e.preventDefault()} onEscapeKeyDown={e => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle className="font-display">New Batch Group — Step {createStep} of 2</DialogTitle>
           </DialogHeader>
@@ -982,6 +1042,71 @@ export default function Batches() {
               }
             };
 
+            if (viewMode === 'edit-batch') {
+              const problems = editShortfalls(viewBatch.inputMaterials ?? [], editIngs, stockOf);
+              return (
+                <>
+                  <DialogHeader>
+                    <DialogTitle className="font-display flex items-center gap-2">
+                      <Pencil className="h-5 w-5" /> Edit batch — {viewBatch.recipeName}
+                    </DialogTitle>
+                  </DialogHeader>
+                  <p className="text-xs text-muted-foreground -mt-1">
+                    Lot {viewBatch.lot || `#${viewBatch.id}`}. Stock follows the difference: more takes from stock, less gives it back.
+                  </p>
+                  <div className="space-y-4 py-2">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5"><Label className="text-xs">Production date</Label><Input type="date" value={editDate} onChange={e => setEditDate(e.target.value)} /></div>
+                      <div className="space-y-1.5"><Label className="text-xs">Output ({viewBatch.outputUnit || 'kg'})</Label><Input type="number" inputMode="decimal" min={0} step="0.001" value={editOutput} onChange={e => setEditOutput(e.target.value)} /></div>
+                    </div>
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Ingredients</p>
+                      {editIngs.map((ing, idx) => (
+                        <div key={idx} className="grid grid-cols-[1fr_140px_32px] gap-1.5 items-center">
+                          {ing.materialId
+                            ? <span className="text-sm truncate">
+                                {ing.materialName}
+                                {(() => {
+                                  const inv = inventory.find(m => String(m.id) === ing.materialId);
+                                  const lot = ing.lot || inv?.lot;
+                                  return <span className="text-xs text-muted-foreground">{lot ? ` · Lot ${lot}` : ''}{inv ? ` · ${inv.quantity} ${inv.unit} in stock` : ''}</span>;
+                                })()}
+                              </span>
+                            : <Select value="" onValueChange={v => setEditMaterial(idx, v)}>
+                                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select material" /></SelectTrigger>
+                                <SelectContent>{rawMaterials.map(m => (
+                                  <SelectItem key={m.id} value={String(m.id)}>
+                                    {m.name}{m.lot ? ` · Lot ${m.lot}` : ''} — {m.quantity} {m.unit} in stock
+                                  </SelectItem>
+                                ))}</SelectContent>
+                              </Select>}
+                          <div className="flex items-center gap-1">
+                            <Input type="number" className="h-8 text-xs" min={0} step="0.001" value={ing.quantity}
+                              onChange={e => setEditIngs(prev => prev.map((x, j) => j === idx ? { ...x, quantity: Number(e.target.value) } : x))} />
+                            <span className="text-xs text-muted-foreground w-8 shrink-0">{ing.unit}</span>
+                          </div>
+                          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditIngs(prev => prev.filter((_, j) => j !== idx))}><Trash2 className="h-3 w-3 text-destructive" /></Button>
+                        </div>
+                      ))}
+                      <Button type="button" variant="ghost" size="sm" className="text-xs h-7"
+                        onClick={() => setEditIngs(prev => [...prev, { materialId: '', materialName: '', quantity: 0, unit: '', unitPrice: 0 }])}>
+                        <Plus className="h-3 w-3 mr-1" /> Add ingredient
+                      </Button>
+                    </div>
+                    {problems.length > 0 && (
+                      <p className="text-sm rounded-md border border-red-200 bg-red-50 text-red-700 p-2">
+                        {problems.map(p => `${p.name}: ${p.total} needed, only ${p.stock} available`).join(' · ')} — stock cannot go below 0, lower the quantities.
+                      </p>
+                    )}
+                  </div>
+                  <DialogFooter className="gap-2">
+                    <Button variant="outline" onClick={() => setViewMode('detail')}>← Back</Button>
+                    <Button disabled={problems.length > 0 || savingEdit} onClick={handleSaveBatchEdit}>{savingEdit ? 'Saving…' : 'Save changes'}</Button>
+                  </DialogFooter>
+                </>
+              );
+            }
+
             if (viewMode === 'detail') {
               return (
                 <>
@@ -1089,6 +1214,11 @@ export default function Batches() {
                   </div>
                   <DialogFooter>
                     <Button variant="outline" onClick={() => setViewBatch(null)}>Close</Button>
+                    {hasPermission('batches.write') && (
+                      <Button variant="outline" onClick={() => openEditBatch(viewBatch)}>
+                        <Pencil className="h-4 w-4 mr-1" /> Edit batch
+                      </Button>
+                    )}
                     {canUpdateRecipe && (
                       <Button onClick={openEditRecipe}>
                         <Pencil className="h-4 w-4 mr-1" /> Update Recipe

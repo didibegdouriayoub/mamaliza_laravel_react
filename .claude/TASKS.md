@@ -623,3 +623,10 @@ Still open / not built: T16.1, T12.23, T12.26, T13.49 (in progress), T24.7, D2.
 | # | Task | Priority | Status |
 |---|---|---|---|
 | X1 | Remove Tournées page, route, menu entry, service, print, test, API routes, controller, models; migration drops the 3 tournée tables and the orders link | 🟠 | ✅ (type-check + 61 tests pass; migration NOT run anywhere yet - on the server: check open tournées, back up, then migrate; frontend + backend deploy) |
+
+### Batches: stock restore on delete, safe create popup, edit any batch
+| # | Task | Priority | Status |
+|---|---|---|---|
+| B1 | **Bug:** deleting / re-making a batch deducts stock but does not give it back - find every path (batch, batch group, observer emballage) and restore correctly | 🔴 | ✅ (cause: deleting a batch GROUP used a plain query delete that never restored; also packaging never came back and the item status stayed stale. Tested locally with rollback: create/refuse/edit/delete batch + group, stock and packaging back to 10/100. Batches made before this change get ingredients back but not packaging. Run `php artisan migrate`. Stock already lost by earlier deletions is NOT recovered automatically) |
+| B2 | Create-batch popup does not close when clicking outside (or Escape) - work is never lost by a misclick | 🟠 | ✅ (outside click + Escape blocked; closing step 2 asks first; a failed create now undoes the half-saved group and keeps the form open; needs browser check) |
+| B3 | Edit any batch: quantities, add/remove ingredients, output, date, notes; stock follows the difference and never goes below 0 | 🟠 | ✅ (backend tested: edit 4->3 kg gives 1 back, 9 kg refused; frontend Edit batch button in the batch detail window, type-check + 63 tests; needs browser check) |

@@ -126,8 +126,16 @@ class BatchGroupController extends Controller
 
     public function destroy(BatchGroup $batchGroup)
     {
-        $batchGroup->batches()->delete();
-        $batchGroup->delete();
+        // Each batch gives its ingredients and packaging back to stock before it is removed
+        // (a plain query delete skipped this, so deleting a group never restored anything)
+        \Illuminate\Support\Facades\DB::transaction(function () use ($batchGroup) {
+            $stock = app(\App\Services\BatchStockService::class);
+            foreach ($batchGroup->batches()->with('batchGroup')->get() as $batch) {
+                $stock->restore($batch);
+                $batch->delete();
+            }
+            $batchGroup->delete();
+        });
         return response()->json(null, 204);
     }
 }

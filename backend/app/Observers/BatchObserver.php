@@ -70,6 +70,7 @@ class BatchObserver
             return;
         }
 
+        $taken = [];
         foreach ($recipe->packages as $pkg) {
             $itemId  = $pkg['id'] ?? null;
             $perUnit = (float) ($pkg['quantity'] ?? 0);
@@ -78,19 +79,15 @@ class BatchObserver
             $item = \App\Models\InventoryItem::find($itemId);
             if (!$item) continue;
 
-            $consumed = $perUnit * $pieces;
-            $oldQty   = (float) $item->quantity;
-            $newQty   = max(0, $oldQty - $consumed);
+            // never more than what is in stock; what was really taken is remembered so a delete can give it back
+            $consumed = min($perUnit * $pieces, (float) $item->quantity);
+            if ($consumed <= 0) continue;
+            app(\App\Services\BatchStockService::class)->change($item->id, -$consumed, true);
+            $taken[] = ['item_id' => $item->id, 'qty' => round($consumed, 3)];
+        }
 
-            $item->update(['quantity' => $newQty]);
-
-            \App\Models\InventoryHistory::create([
-                'item_id'    => $item->id,
-                'field'      => 'quantity',
-                'old_value'  => (string) $oldQty,
-                'new_value'  => (string) $newQty,
-                'changed_by' => $batch->operator_id,
-            ]);
+        if (!empty($taken)) {
+            $batch->forceFill(['emballage_used' => array_merge($batch->emballage_used ?? [], $taken)])->saveQuietly();
         }
     }
 }

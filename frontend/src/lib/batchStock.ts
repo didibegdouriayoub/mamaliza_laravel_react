@@ -65,3 +65,35 @@ export function missingInBatch(ingredients: (StockIngredient & { materialName?: 
     .reduce((s, o) => s + (Number(o.quantity) || 0), 0);
   return Math.max(0, round3(ing.needed - covered));
 }
+
+/**
+ * Editing a saved batch: the batch already holds its old quantities, so a material may use up to
+ * (stock + what this batch already took). Returns the materials that would push the stock below 0.
+ */
+export function editShortfalls(
+  oldLines: { materialId?: string | number; quantity: number }[],
+  newLines: StockIngredient[],
+  stockOf: (materialId: string) => number | undefined,
+): StockProblem[] {
+  const had = new Map<string, number>();
+  for (const l of oldLines) {
+    if (l.materialId === undefined || l.materialId === '') continue;
+    const id = String(l.materialId);
+    had.set(id, (had.get(id) ?? 0) + (Number(l.quantity) || 0));
+  }
+  const want = new Map<string, { name: string; total: number }>();
+  for (const l of newLines) {
+    if (!l.materialId) continue;
+    const w = want.get(l.materialId) ?? { name: l.materialName || '', total: 0 };
+    w.total += Number(l.quantity) || 0;
+    want.set(l.materialId, w);
+  }
+  const problems: StockProblem[] = [];
+  want.forEach((w, materialId) => {
+    const stock = stockOf(materialId);
+    if (stock === undefined) return;
+    const available = stock + (had.get(materialId) ?? 0);
+    if (w.total > available + EPS) problems.push({ materialId, name: w.name, stock: round3(available), total: round3(w.total) });
+  });
+  return problems;
+}

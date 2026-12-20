@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Batch;
+use App\Services\BatchStockService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BatchController extends Controller
 {
@@ -39,23 +41,6 @@ class BatchController extends Controller
             $validated['started_at'] = now()->toDateTimeString();
         }
 
-        // Stock never goes below 0: refuse a batch that needs more of a material than is in stock
-        $needed = [];
-        foreach ($validated['input_materials'] ?? [] as $material) {
-            $materialId = $material['material_id'] ?? $material['id'] ?? null;
-            if ($materialId) {
-                $needed[$materialId] = ($needed[$materialId] ?? 0) + (float) ($material['quantity'] ?? 0);
-            }
-        }
-        foreach ($needed as $materialId => $quantity) {
-            $item = \App\Models\InventoryItem::find($materialId);
-            if ($item && $quantity > (float) $item->quantity + 0.0005) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
-                    'input_materials' => "Not enough {$item->name} in stock: {$item->quantity} {$item->unit} available, {$quantity} {$item->unit} needed.",
-                ]);
-            }
-        }
-
         // Auto-generate unique lot: {3-LETTERS}-{DDMMYYYY}-{NNN}
         $prefix = strtoupper(substr(preg_replace('/[^a-zA-Z]/', '', $validated['recipe_name']), 0, 3));
         $date   = \Carbon\Carbon::parse($validated['started_at'])->format('dmY'); // lot carries the production date
@@ -63,22 +48,13 @@ class BatchController extends Controller
         $count  = Batch::where('lot', 'like', "{$base}-%")->count();
         $validated['lot'] = "{$base}-" . str_pad($count + 1, 3, '0', STR_PAD_LEFT);
 
-        $batch = Batch::create($validated);
+        // Stock never goes below 0: the whole batch is refused (422) if one ingredient is short.
+        // The deduction and the batch are saved together.
+        $batch = DB::transaction(function () use ($validated) {
+            app(BatchStockService::class)->deduct($validated['input_materials'] ?? []);
 
-        // T9.1: Reduce inventory for each input material
-        if (isset($validated['input_materials']) && is_array($validated['input_materials'])) {
-            foreach ($validated['input_materials'] as $material) {
-                $materialId = $material['material_id'] ?? $material['id'] ?? null;
-                $quantity = $material['quantity'] ?? 0;
-
-                if ($materialId && $quantity > 0) {
-                    $item = \App\Models\InventoryItem::find($materialId);
-                    if ($item) {
-                        $item->decrement('quantity', $quantity);
-                    }
-                }
-            }
-        }
+            return Batch::create($validated);
+        });
 
         return response()->json($batch, 201);
     }
@@ -118,8 +94,19 @@ class BatchController extends Controller
             'completed_at' => 'nullable|date',
         ]);
 
-        $batch->update($validated);
-        return response()->json($batch);
+        // Editing a batch: stock follows the difference (never below 0) and the packaging follows the output
+        DB::transaction(function () use ($batch, $validated) {
+            $stock = app(BatchStockService::class);
+            if (array_key_exists('input_materials', $validated)) {
+                $stock->adjust($batch, $validated['input_materials'] ?? []);
+            }
+            if (array_key_exists('output_quantity', $validated) && $validated['output_quantity'] !== null) {
+                $stock->rescaleEmballage($batch, (float) $batch->output_quantity, (float) $validated['output_quantity']);
+            }
+            $batch->update($validated);
+        });
+
+        return response()->json($batch->fresh());
     }
 
     public function storeNote(Request $request, Batch $batch)
@@ -140,22 +127,12 @@ class BatchController extends Controller
 
     public function destroy(Batch $batch)
     {
-        // T9.1: Restore inventory levels before deleting the batch
-        if (isset($batch->input_materials) && is_array($batch->input_materials)) {
-            foreach ($batch->input_materials as $material) {
-                $materialId = $material['material_id'] ?? $material['id'] ?? null;
-                $quantity = $material['quantity'] ?? 0;
+        // Everything the batch took (ingredients and packaging) goes back to stock, then the batch is removed
+        DB::transaction(function () use ($batch) {
+            app(BatchStockService::class)->restore($batch);
+            $batch->delete();
+        });
 
-                if ($materialId && $quantity > 0) {
-                    $item = \App\Models\InventoryItem::find($materialId);
-                    if ($item) {
-                        $item->increment('quantity', $quantity);
-                    }
-                }
-            }
-        }
-
-        $batch->delete();
         return response()->json(null, 204);
     }
 }

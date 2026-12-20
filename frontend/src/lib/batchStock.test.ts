@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { allocateByStock, overAllocated, missingInBatch, StockIngredient } from './batchStock';
+import { allocateByStock, overAllocated, missingInBatch, editShortfalls, StockIngredient } from './batchStock';
 
 const mk = (...qty: number[]) => qty.map(q => ({ ingredients: [{ materialId: 'm1', materialName: 'Milk', quantity: q } as StockIngredient] }));
 const stock = (n: number) => (id: string) => (id === 'm1' ? n : undefined);
@@ -47,5 +47,19 @@ describe('missingInBatch', () => {
   });
   it('is 0 for rows that were not short', () => {
     expect(missingInBatch([{ materialId: 'm1', materialName: 'Milk', quantity: 5 }], 0)).toBe(0);
+  });
+});
+
+describe('editShortfalls', () => {
+  const had = [{ materialId: 'm1', quantity: 4 }];
+  const line = (q: number) => [{ materialId: 'm1', materialName: 'Milk', quantity: q } as StockIngredient];
+
+  it('lets a batch keep what it already took plus what is still in stock', () => {
+    expect(editShortfalls(had, line(6), stock(2))).toEqual([]);            // 2 in stock + 4 held = 6 available
+    expect(editShortfalls(had, line(7), stock(2))).toEqual([{ materialId: 'm1', name: 'Milk', stock: 6, total: 7 }]);
+  });
+  it('is quiet for a lower quantity or a new material with enough stock', () => {
+    expect(editShortfalls(had, line(1), stock(0))).toEqual([]);
+    expect(editShortfalls([], line(3), stock(3))).toEqual([]);
   });
 });
