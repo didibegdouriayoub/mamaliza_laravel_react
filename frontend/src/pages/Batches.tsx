@@ -367,6 +367,10 @@ export default function Batches() {
   const stockProblems = overAllocated(batchDrafts, stockOf);
   const shortRecipeIngredients = batchDrafts.some(d => d.ingredients.some(i => i.needed !== undefined));
 
+  // the lot shown next to a quantity (instead of the unit): the one saved on the line, else the inventory item's
+  const lotOf = (ing: { materialId: string; lot?: string }) =>
+    ing.lot || inventory.find(m => String(m.id) === String(ing.materialId))?.lot || '';
+
   const handleCreate = async () => {
     const recipe = selectedRecipe;
     if (!recipe || creating) return; // a second click while saving does nothing
@@ -757,13 +761,13 @@ export default function Batches() {
                       <div className="px-4 pb-4 pt-3 space-y-3 border-t">
                         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Ingredients</p>
                         {draft.ingredients.map((ing, iIdx) => (
-                          <div key={iIdx} className="grid grid-cols-[1fr_140px_32px] gap-1.5 items-center">
+                          <div key={iIdx} className="grid grid-cols-[1fr_230px_32px] gap-1.5 items-center">
                             {ing.materialId
                               ? (() => {
                                   const inv = inventory.find(m => String(m.id) === String(ing.materialId));
                                   return <span className="text-sm truncate" title={inv ? `${inv.quantity} ${inv.unit} in stock` : undefined}>
                                     {ing.materialName}
-                                    {inv && <span className="text-xs text-muted-foreground">{inv.lot ? ` · Lot ${inv.lot}` : ''} · {inv.quantity} {inv.unit} in stock</span>}
+                                    {inv && <span className="text-xs text-muted-foreground"> · {inv.quantity} {inv.unit} in stock</span>}
                                   </span>;
                                 })()
                               : <Select value={ing.materialId} onValueChange={v => setDraftIngredientMaterial(bIdx, iIdx, v)}>
@@ -777,7 +781,7 @@ export default function Batches() {
                             }
                             <div className="flex items-center gap-1">
                               <Input type="number" className="h-8 text-xs" value={ing.quantity} onChange={e => updateQuantity(bIdx, iIdx, Number(e.target.value))} />
-                              <span className="text-xs text-muted-foreground w-8 shrink-0">{ing.unit}</span>
+                              <span className="text-xs text-muted-foreground w-24 shrink-0 truncate" title={lotOf(ing) ? `Lot ${lotOf(ing)}` : 'No lot'}>{lotOf(ing) || '—'}</span>
                             </div>
                             <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => removeIngredient(bIdx, iIdx)}><Trash2 className="h-3 w-3 text-destructive" /></Button>
                             {missingInBatch(draft.ingredients, iIdx) > 0 && (
@@ -1046,14 +1050,13 @@ export default function Batches() {
                     <div className="space-y-2">
                       <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Ingredients</p>
                       {editIngs.map((ing, idx) => (
-                        <div key={idx} className="grid grid-cols-[1fr_140px_32px] gap-1.5 items-center">
+                        <div key={idx} className="grid grid-cols-[1fr_230px_32px] gap-1.5 items-center">
                           {ing.materialId
                             ? <span className="text-sm truncate">
                                 {ing.materialName}
                                 {(() => {
                                   const inv = inventory.find(m => String(m.id) === ing.materialId);
-                                  const lot = ing.lot || inv?.lot;
-                                  return <span className="text-xs text-muted-foreground">{lot ? ` · Lot ${lot}` : ''}{inv ? ` · ${inv.quantity} ${inv.unit} in stock` : ''}</span>;
+                                  return <span className="text-xs text-muted-foreground">{inv ? ` · ${inv.quantity} ${inv.unit} in stock` : ''}</span>;
                                 })()}
                               </span>
                             : <Select value="" onValueChange={v => setEditMaterial(idx, v)}>
@@ -1067,7 +1070,7 @@ export default function Batches() {
                           <div className="flex items-center gap-1">
                             <Input type="number" className="h-8 text-xs" min={0} step="0.001" value={ing.quantity}
                               onChange={e => setEditIngs(prev => prev.map((x, j) => j === idx ? { ...x, quantity: Number(e.target.value) } : x))} />
-                            <span className="text-xs text-muted-foreground w-8 shrink-0">{ing.unit}</span>
+                            <span className="text-xs text-muted-foreground w-24 shrink-0 truncate" title={lotOf(ing) ? `Lot ${lotOf(ing)}` : 'No lot'}>{lotOf(ing) || '—'}</span>
                           </div>
                           <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditIngs(prev => prev.filter((_, j) => j !== idx))}><Trash2 className="h-3 w-3 text-destructive" /></Button>
                         </div>
