@@ -38,6 +38,8 @@ export const batchGroupService = {
   create: (group: {
     recipeId: string; recipeName: string; batchCount: number;
     targetWeight: number; pieceWeightValue: number; createdBy?: string; date?: string; leftoverKg?: number;
+    // the batches of the group, saved together with it (all or nothing)
+    batches?: { startedAt?: string; outputQuantity?: number; note?: string; inputMaterials: any[] }[];
   }) => apiClient.post('/batch-groups', {
     recipe_id: group.recipeId,       // fix: was missing → group.recipeId always '' → print silently exits
     recipe_name: group.recipeName,
@@ -47,6 +49,19 @@ export const batchGroupService = {
     created_by: group.createdBy,
     date: group.date,
     leftover_kg: group.leftoverKg,
+    batches: group.batches?.map(b => ({
+      started_at: b.startedAt,
+      output_quantity: b.outputQuantity,
+      output_unit: 'kg',
+      note: b.note,
+      input_materials: b.inputMaterials.map(m => ({
+        material_id: m.materialId ?? m.material_id,
+        material_name: m.materialName ?? m.material_name,
+        quantity: m.quantity,
+        unit: m.unit,
+        unit_price: m.unitPrice ?? m.unit_price,
+      })),
+    })),
   }),
   updateStats: (id: string | number, stats: {
     piecesProduced?: number; leftoverQty?: number; leftoverUnit?: string;

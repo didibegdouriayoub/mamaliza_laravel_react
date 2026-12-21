@@ -64,6 +64,7 @@ export default function Batches() {
   const [editOutput, setEditOutput] = useState('');
   const [editDate, setEditDate] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [creating, setCreating] = useState(false);
   // recipe edit fields
   const [rName, setRName] = useState('');
   const [rDescription, setRDescription] = useState('');
@@ -368,10 +369,11 @@ export default function Batches() {
 
   const handleCreate = async () => {
     const recipe = selectedRecipe;
-    if (!recipe) return;
-    let createdGroupId: string | null = null;
+    if (!recipe || creating) return; // a second click while saving does nothing
+    setCreating(true);
     try {
-      // 1. Create the group
+      // ONE call saves the group, every batch, the stock taken and the notes together:
+      // if anything is refused (an ingredient is short, a network error...) nothing at all is saved.
       const group = await batchGroupService.create({
         recipeId: String(recipe.id),
         recipeName: recipe.name,
@@ -381,52 +383,34 @@ export default function Batches() {
         createdBy: user?.name,
         date: groupDate,
         leftoverKg: Number(groupLeftover) || 0,
-      });
-      createdGroupId = String(group.id);
-
-      // 2. Create each batch linked to the group
-      const printBatches: PrintData['batches'] = [];
-      for (let i = 0; i < batchDrafts.length; i++) {
-        const draft = batchDrafts[i];
-        const created = await batchService.create({
-          recipeId: String(recipe.id), recipeName: recipe.name,
-          status: 'completed' as BatchStatus,
+        batches: batchDrafts.map(draft => ({
           startedAt: draft.startedAt,
-          inputMaterials: draft.ingredients.map(({ linkId, linkSource, custom, needed, ...ing }) => ing),
           outputQuantity: draft.outputQty || effectiveTarget,
-          outputUnit: 'kg',
-          operatorId: user?.id, operatorName: user?.name,
-          batchGroupId: String(group.id),
-        } as any);
-        if (draft.note.trim() && created?.id) {
-          await batchService.addNote(created.id, { text: draft.note, author: user?.name || 'Unknown' });
-        }
-        printBatches.push({
-          batchNum: i + 1, lot: created?.lot || '', outputQty: draft.outputQty,
-          ingredients: draft.ingredients.map(ing => ({
-            ...ing,
-            lot: inventory.find(inv => String(inv.id) === String(ing.materialId))?.lot || '',
-          })),
-        });
-      }
+          note: draft.note.trim() || undefined,
+          inputMaterials: draft.ingredients.filter(i => i.materialId),
+        })),
+      });
+
+      // the server returns the batches in order, with their lot numbers, for the printed report
+      const saved: any[] = group.batches ?? [];
+      const printBatches: PrintData['batches'] = batchDrafts.map((draft, i) => ({
+        batchNum: i + 1, lot: saved[i]?.lot || '', outputQty: draft.outputQty,
+        ingredients: draft.ingredients.map(ing => ({
+          ...ing,
+          lot: inventory.find(inv => String(inv.id) === String(ing.materialId))?.lot || '',
+        })),
+      }));
 
       toast({ title: `${batchDrafts.length} batch${batchDrafts.length !== 1 ? 'es' : ''} created` });
       setFormOpen(false);
       loadData();
       printBatchGroup({ recipe, batches: printBatches, groupId: String(group.id) });
     } catch (err: any) {
-      // Something failed half way: undo what was already saved (deleting the group gives the stock back)
-      // so nothing is left half done, and the form stays open with everything typed.
-      let undone = false;
-      if (createdGroupId) {
-        try { await batchGroupService.delete(createdGroupId); undone = true; } catch { /* reported below */ }
-        loadData();
-      }
-      toast({
-        title: 'Create failed',
-        description: `${err.message || 'An error occurred.'}${createdGroupId ? (undone ? ' Nothing was saved and the stock was given back — fix it and try again.' : ' Some batches may have been saved: check the list.') : ''}`,
-        variant: 'destructive',
-      });
+      // nothing was saved: the form stays open with everything typed; refresh the stock numbers shown in it
+      loadData();
+      toast({ title: 'Nothing was saved', description: err.message || 'An error occurred.', variant: 'destructive' });
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -822,7 +806,7 @@ export default function Batches() {
             {createStep === 1 ? (
               <><Button variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button><Button disabled={!recipeId} onClick={handleNextStep}>Next →</Button></>
             ) : (
-              <><Button variant="outline" onClick={() => setCreateStep(1)}>← Back</Button><Button disabled={stockProblems.length > 0} onClick={handleCreate}>Create {batchDrafts.length} Batch{batchDrafts.length !== 1 ? 'es' : ''}</Button></>
+              <><Button variant="outline" onClick={() => setCreateStep(1)}>← Back</Button><Button disabled={stockProblems.length > 0 || creating} onClick={handleCreate}>{creating ? 'Saving…' : `Create ${batchDrafts.length}`} Batch{batchDrafts.length !== 1 ? 'es' : ''}</Button></>
             )}
           </DialogFooter>
         </DialogContent>

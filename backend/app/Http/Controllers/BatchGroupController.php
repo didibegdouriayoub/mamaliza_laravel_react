@@ -20,7 +20,7 @@ class BatchGroupController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'recipe_id'         => 'nullable|integer',
+            'recipe_id'         => 'nullable|integer|required_with:batches',
             'recipe_name'       => 'required|string|max:255',
             'batch_count'       => 'required|integer|min:1',
             'target_weight'     => 'nullable|numeric|min:0',
@@ -28,20 +28,59 @@ class BatchGroupController extends Controller
             'created_by'        => 'nullable|string|max:255',
             'date'              => 'nullable|date',
             'leftover_kg'       => 'nullable|numeric|min:0',
+            // Optional: the batches of the group, saved together with it (all or nothing)
+            'batches'                     => 'nullable|array|min:1',
+            'batches.*.input_materials'   => 'nullable|array',
+            'batches.*.output_quantity'   => 'nullable|numeric|min:0',
+            'batches.*.output_unit'       => 'nullable|string|max:50',
+            'batches.*.started_at'        => 'nullable|date',
+            'batches.*.note'              => 'nullable|string|max:2000',
         ]);
 
+        $batches = $validated['batches'] ?? null;
         $leftover = (float) ($validated['leftover_kg'] ?? 0);
-        $group = BatchGroup::create(collect($validated)->except(['date', 'leftover_kg'])->all());
-        if ($leftover > 0) {
-            // leftover scraped from the machines is recorded with the day's batches
-            $this->recordLeftover($group, $leftover);
-        }
-        if (!empty($validated['date'])) {
-            // The group takes the production date chosen in the form
-            $group->created_at = $validated['date'];
-            $group->save();
-        }
-        return response()->json($group, 201);
+
+        // The group, its batches, the stock taken and the notes are saved in ONE step: if anything is refused
+        // (for example an ingredient is short) nothing at all is saved and no stock is taken.
+        $group = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $batches, $leftover, $request) {
+            $group = BatchGroup::create(collect($validated)->except(['date', 'leftover_kg', 'batches'])->all());
+            if ($batches) {
+                $group->update(['batch_count' => count($batches)]);
+            }
+            if ($leftover > 0) {
+                // leftover scraped from the machines is recorded with the day's batches
+                $this->recordLeftover($group, $leftover);
+            }
+            if (!empty($validated['date'])) {
+                // The group takes the production date chosen in the form
+                $group->created_at = $validated['date'];
+                $group->save();
+            }
+
+            $user = $request->user();
+            $creator = app(\App\Services\BatchCreationService::class);
+            foreach ($batches ?? [] as $b) {
+                $batch = $creator->create([
+                    'recipe_id'       => $validated['recipe_id'] ?? null,
+                    'recipe_name'     => $validated['recipe_name'],
+                    'batch_group_id'  => $group->id,
+                    'status'          => 'completed',
+                    'input_materials' => \App\Services\BatchCreationService::priceFromCatalog($b['input_materials'] ?? []),
+                    'output_quantity' => $b['output_quantity'] ?? $validated['target_weight'] ?? 0,
+                    'output_unit'     => $b['output_unit'] ?? 'kg',
+                    'operator_id'     => $user?->id,
+                    'operator_name'   => $user?->name,
+                    'started_at'      => $b['started_at'] ?? $validated['date'] ?? null,
+                ]);
+                if (!empty($b['note'])) {
+                    $batch->notes()->create(['text' => $b['note'], 'author' => $user?->name ?? 'Unknown', 'author_id' => $user?->id]);
+                }
+            }
+
+            return $group;
+        });
+
+        return response()->json($batches ? $group->load('batches') : $group, 201);
     }
 
     /** Record the leftover dough (kg) and mark the group done. Loss = expected - used - leftover (negative = gain). */

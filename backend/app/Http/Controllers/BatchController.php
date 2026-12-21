@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Batch;
+use App\Services\BatchCreationService;
 use App\Services\BatchStockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,28 +34,8 @@ class BatchController extends Controller
             'completed_at' => 'nullable|date',
         ]);
 
-        if (!isset($validated['status'])) {
-            $validated['status'] = 'completed';
-        }
-
-        if (!isset($validated['started_at'])) {
-            $validated['started_at'] = now()->toDateTimeString();
-        }
-
-        // Auto-generate unique lot: {3-LETTERS}-{DDMMYYYY}-{NNN}
-        $prefix = strtoupper(substr(preg_replace('/[^a-zA-Z]/', '', $validated['recipe_name']), 0, 3));
-        $date   = \Carbon\Carbon::parse($validated['started_at'])->format('dmY'); // lot carries the production date
-        $base   = "{$prefix}-{$date}";
-        $count  = Batch::where('lot', 'like', "{$base}-%")->count();
-        $validated['lot'] = "{$base}-" . str_pad($count + 1, 3, '0', STR_PAD_LEFT);
-
-        // Stock never goes below 0: the whole batch is refused (422) if one ingredient is short.
-        // The deduction and the batch are saved together.
-        $batch = DB::transaction(function () use ($validated) {
-            app(BatchStockService::class)->deduct($validated['input_materials'] ?? []);
-
-            return Batch::create($validated);
-        });
+        // Lot number, stock deduction (never below 0) and the batch are saved together
+        $batch = DB::transaction(fn () => app(BatchCreationService::class)->create($validated));
 
         return response()->json($batch, 201);
     }
@@ -62,15 +43,9 @@ class BatchController extends Controller
     /** A user without the money permission cannot send prices: fill them from the inventory. */
     private function priceMaterialsFromCatalog(Request $request): void
     {
-        if (\App\Support\Money::visible() || !is_array($request->input('input_materials'))) {
-            return;
+        if (is_array($request->input('input_materials'))) {
+            $request->merge(['input_materials' => BatchCreationService::priceFromCatalog($request->input('input_materials'))]);
         }
-        $request->merge(['input_materials' => array_map(function ($m) {
-            $id = $m['material_id'] ?? $m['materialId'] ?? null;
-            $m['unit_price'] = $id ? (float) (\App\Models\InventoryItem::find($id)?->price ?? 0) : 0;
-
-            return $m;
-        }, $request->input('input_materials'))]);
     }
 
     public function show(Batch $batch)
