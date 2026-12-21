@@ -167,11 +167,11 @@ export default function FinishedGoods() {
     setBusy(false);
   };
 
-  const openOneCarton = async (lot: number) => {
+  const openOneCarton = async (lot?: number | null) => {
     if (!panelProduct) return;
     setBusy(true);
     try {
-      await finishedProductService.openBox(panelProduct.id, 1, lot);
+      await finishedProductService.openBox(panelProduct.id, 1, lot ?? undefined);
       setDetail(await finishedProductService.getStock(panelProduct.id));
       toast({ title: 'Carton opened', description: 'Its pieces are now loose in stock.' });
       load();
@@ -436,7 +436,12 @@ export default function FinishedGoods() {
               <p className="-mt-3 text-sm text-muted-foreground">{stockSummary(panelProduct).sub}</p>
 
               {panelProduct.type === 'box' && canWrite && fridgeTotal(panelProduct) > 0 && (
-                <p className="text-xs text-muted-foreground">To open a carton, press "Open 1" on the lot you want below.</p>
+                <div className="space-y-1">
+                  <Button variant="outline" size="sm" disabled={busy} onClick={() => openOneCarton(lotId)}>
+                    {lotId ? 'Open 1 carton from the selected lot' : 'Open 1 carton (oldest lot)'}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">Or press "Open 1" on the lot you want below.</p>
+                </div>
               )}
 
               <div>
