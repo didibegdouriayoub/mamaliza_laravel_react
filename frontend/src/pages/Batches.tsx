@@ -278,7 +278,7 @@ export default function Batches() {
         ingredients: (r.ingredients || []).map((i: any) => ({ ...i, quantity: Number(i.quantity) || 0, unitPrice: Number(i.unitPrice ?? i.unit_price) || 0 })),
       }));
       setRecipes(rData);
-      setInventory((invData || []).map((m: any) => ({ ...m, price: Number(m.price) || 0 })));
+      setInventory((invData || []).map((m: any) => ({ ...m, price: Number(m.costPerKg ?? m.price) || 0 })));
     } catch(e) { console.error(e); }
     setLoading(false);
   };

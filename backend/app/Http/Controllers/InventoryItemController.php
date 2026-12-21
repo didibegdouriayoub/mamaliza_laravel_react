@@ -153,6 +153,33 @@ class InventoryItemController extends Controller
         return response()->json($inventory->refresh()->load(['supplier', 'history.user']));
     }
 
+    /** One truck, several lots: save each lot's share of the transport fee (overwrites a previous split). */
+    public function transport(Request $request)
+    {
+        $data = $request->validate([
+            'transporter' => 'nullable|string|max:255',
+            'date' => 'nullable|date',
+            'lines' => 'required|array|min:1',
+            'lines.*.item_id' => 'required|integer|exists:inventory_items,id',
+            'lines.*.share' => 'required|numeric|min:0',
+        ]);
+
+        DB::transaction(function () use ($data) {
+            foreach ($data['lines'] as $line) {
+                $item = InventoryItem::findOrFail($line['item_id']);
+                $kg = (float) $item->quantity;
+                $item->update([
+                    'transport_share' => $line['share'],
+                    'transport_per_kg' => $kg > 0 ? round($line['share'] / $kg, 4) : 0,
+                    'transporter' => $data['transporter'] ?? null,
+                    'transport_date' => $data['date'] ?? now()->toDateString(),
+                ]);
+            }
+        });
+
+        return response()->json(['saved' => count($data['lines'])]);
+    }
+
     public function destroy(InventoryItem $inventory)
     {
         $usedInRecipes = \DB::table('recipe_ingredients')

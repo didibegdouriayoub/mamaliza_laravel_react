@@ -48,7 +48,7 @@ class RecipeController extends Controller
                 'material_name' => $material->name,
                 'quantity'      => $ing['quantity'],
                 'unit'          => $material->unit,
-                'unit_price'    => $material->price,
+                'unit_price'    => $material->cost_per_kg,
             ]);
         }
 
@@ -136,7 +136,7 @@ class RecipeController extends Controller
                     'material_name' => $material->name,
                     'quantity' => $ing['quantity'],
                     'unit' => $material->unit,
-                    'unit_price' => $material->price,
+                    'unit_price' => $material->cost_per_kg,
                 ]);
             }
         }

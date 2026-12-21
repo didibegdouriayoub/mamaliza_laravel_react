@@ -1,6 +1,6 @@
 ﻿import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Search, Trash2, Edit, Package, History, Printer, CalendarDays, Download, Clock, ArrowRightLeft } from 'lucide-react';
+import { Plus, Search, Trash2, Edit, Package, History, Printer, CalendarDays, Download, Clock, ArrowRightLeft, Truck } from 'lucide-react';
 import { printDocument, fmtDate, fmtEur } from '@/lib/printDocument';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StockBadge } from '@/components/StatusBadge';
+import { TransportDialog } from '@/components/TransportDialog';
 import { ReplaceIngredientDialog } from '@/components/ReplaceIngredientDialog';
 import { TableSkeleton, EmptyState } from '@/components/DataStates';
 import { inventoryService } from '@/services/inventoryService';
@@ -72,6 +73,7 @@ export default function Inventory() {
   const [replaceItemId, setReplaceItemId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
   const { toast } = useToast();
+  const [transportOpen, setTransportOpen] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -396,6 +398,7 @@ export default function Inventory() {
         <div className="flex gap-2 print:hidden">
           <Button variant="outline" onClick={handlePrint}><Printer className="h-4 w-4 mr-1" /> Print</Button>
           <Button variant="outline" onClick={handleExportCsv}><Download className="h-4 w-4 mr-1" /> CSV</Button>
+          {showMoney && <Button variant="outline" onClick={() => setTransportOpen(true)}><Truck className="h-4 w-4 mr-1" /> Transport fee</Button>}
           <Button variant="outline" onClick={openAllHistory}><Clock className="h-4 w-4 mr-1" /> History</Button>
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             {hasPermission('inventory.write') && (
@@ -657,7 +660,7 @@ export default function Inventory() {
                         </TableCell>
                         <TableCell className="text-right">{displayQty !== null ? displayQty.toLocaleString() : '—'}</TableCell>
                         <TableCell className="hidden sm:table-cell">{item.unit}</TableCell>
-                        {showMoney && <TableCell className="text-right hidden sm:table-cell">DH{item.price.toFixed(2)}</TableCell>}
+                        {showMoney && <TableCell className="text-right hidden sm:table-cell">DH{item.price.toFixed(2)}{Number(item.transportPerKg) > 0 && <div className="text-[10px] text-muted-foreground">+{Number(item.transportPerKg).toFixed(2)} transport</div>}</TableCell>}
                         <TableCell className="hidden md:table-cell">{item.supplier}</TableCell>
                         <TableCell><StockBadge quantity={displayQty ?? item.quantity} minStock={item.minStock} /></TableCell>
                         <TableCell className="text-right print:hidden">
@@ -716,6 +719,7 @@ export default function Inventory() {
       <ReplaceIngredientDialog itemId={replaceItemId} onClose={() => setReplaceItemId(null)} />
 
       {/* All History Dialog */}
+      <TransportDialog open={transportOpen} onOpenChange={setTransportOpen} items={items.filter(i => i.type === 'raw' && i.quantity > 0)} onSaved={loadData} />
       <Dialog open={allHistoryOpen} onOpenChange={setAllHistoryOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>

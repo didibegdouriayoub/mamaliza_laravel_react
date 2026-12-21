@@ -632,3 +632,12 @@ Still open / not built: T16.1, T12.23, T12.26, T13.49 (in progress), T24.7, D2.
 | B3 | Edit any batch: quantities, add/remove ingredients, output, date, notes; stock follows the difference and never goes below 0 | 🟠 | ✅ (backend tested: edit 4->3 kg gives 1 back, 9 kg refused; frontend Edit batch button in the batch detail window, type-check + 63 tests; needs browser check) |
 | B4 | **Bug (owner, 2026-12-21):** creating a batch group saved the group first and each batch after, one by one: any failure left empty/half-saved groups with stock already taken. Now ONE server call saves the group + all batches + stock deduction + notes in a single all-or-nothing transaction (nothing saved if anything fails) | 🔴 | ✅ (backend tested with rollback: 2nd batch short -> 0 groups, 0 batches, stock untouched; ok group saves 2 batches + notes + lots; delete restores everything; frontend one call + Save button locked while saving, 63 tests; needs browser check; NOT pushed yet, owner tests locally first) |
 | B5 | Batch forms (New batch step 2, Edit batch): the unit ("kg") next to each quantity is replaced by the ingredient lot number | 🟡 | ✅ (type-check + 63 tests; needs browser check; not pushed yet) |
+
+### Transport fee on ingredient deliveries
+> Owner decisions (2026-12-21): one truck brings several ingredient lots and one total is paid (about 500-700); the fee is split BY WEIGHT across the ticked lots (editable per line before saving); each lot keeps its own transport cost per kg; real cost per kg = price + transport per kg and flows into batch / recipe / estimation costs; transporter name saved; visible only with the money permission; re-running the split on the same lots overwrites.
+| # | Task | Priority | Status |
+|---|---|---|---|
+| F1 | Inventory items: `transport_per_kg`, `transport_share`, `transporter`, `transport_date` (migration, model, hidden without money permission) | 🔴 | ✅ |
+| F2 | API `POST /inventory/transport` (lots + shares, money permission) and "real cost per kg" used for batch ingredient prices | 🔴 | ✅ |
+| F3 | Inventory page: "Transport fee" button - tick lots, total, transporter, split by weight preview (editable), save; price column shows price + transport | 🔴 | ✅ |
+| F4 | Recipes / Estimation / Batch forms use the real cost per kg | 🟠 | ✅ |

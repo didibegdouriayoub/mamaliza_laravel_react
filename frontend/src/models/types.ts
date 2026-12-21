@@ -69,6 +69,8 @@ export interface InventoryItem {
   quantity: number;
   unit: string;
   price: number;
+  transportPerKg?: number;
+  costPerKg?: number;
   supplier: string;
   supplierId: string;
   lot?: string;

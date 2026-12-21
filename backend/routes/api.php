@@ -36,6 +36,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Inventory
     Route::get('/inventory', [\App\Http\Controllers\InventoryItemController::class, 'index'])->middleware('permission:inventory.read,recipes.read,batches.read,estimation.read,products.read,analytics.read');
     Route::post('/inventory', [\App\Http\Controllers\InventoryItemController::class, 'store'])->middleware('permission:inventory.write');
+    Route::post('/inventory/transport', [\App\Http\Controllers\InventoryItemController::class, 'transport'])->middleware('permission:money.read');
     Route::get('/inventory/history/all', [\App\Http\Controllers\InventoryItemController::class, 'allHistory'])->middleware('permission:inventory.read');
     Route::get('/inventory/{inventory}', [\App\Http\Controllers\InventoryItemController::class, 'show'])->middleware('permission:inventory.read');
     Route::get('/inventory/{inventory}/recipe-usage', [\App\Http\Controllers\RecipeIngredientReplaceController::class, 'usage']);

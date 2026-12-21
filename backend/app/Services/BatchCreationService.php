@@ -20,7 +20,7 @@ class BatchCreationService
 
         return array_map(function ($m) {
             $id = $m['material_id'] ?? $m['materialId'] ?? null;
-            $m['unit_price'] = $id ? (float) (InventoryItem::find($id)?->price ?? 0) : 0;
+            $m['unit_price'] = $id ? (float) (InventoryItem::find($id)?->cost_per_kg ?? 0) : 0;
 
             return $m;
         }, $materials);

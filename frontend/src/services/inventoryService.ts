@@ -29,5 +29,7 @@ export const inventoryService = {
   getRecipeUsage: (id: string | number) => apiClient.get(`/inventory/${id}/recipe-usage`),
   create: (item: Partial<InventoryItem>) => apiClient.post('/inventory', toPayload(item)),
   update: (id: string | number, item: Partial<InventoryItem>) => apiClient.put(`/inventory/${id}`, toPayload(item)),
+  saveTransport: (p: { transporter: string | null; lines: { itemId: string | number; share: number }[] }) =>
+    apiClient.post('/inventory/transport', toSnakeCase(p as unknown as Record<string, unknown>)),
   delete: (id: string | number) => apiClient.delete(`/inventory/${id}`),
 };

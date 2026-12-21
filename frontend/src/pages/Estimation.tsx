@@ -78,7 +78,7 @@ function EstimationByRecipe() {
         const iData = (invData || []).map((i: any) => ({
           ...i,
           quantity: Number(i.quantity) || 0,
-          price: Number(i.price) || 0,
+          price: Number(i.costPerKg ?? i.price) || 0,
           leadTimeDays: Number(i.leadTimeDays ?? i.lead_time_days) || 0,
           supplierId: String(i.supplierId ?? i.supplier?.id ?? ''),
           supplier: i.supplier?.name ?? i.supplier ?? '',

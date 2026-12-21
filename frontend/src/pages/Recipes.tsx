@@ -80,7 +80,7 @@ export default function Recipes() {
         version: r.version || 1,
       }));
       setRecipes(recipeData);
-      setInventory((invData || []).map((m: any) => ({ ...m, price: Number(m.price) || 0 })));
+      setInventory((invData || []).map((m: any) => ({ ...m, price: Number(m.costPerKg ?? m.price) || 0 })));
     } catch(e) { console.error(e); }
     setLoading(false);
   };
