@@ -913,7 +913,7 @@ export default function Batches() {
                                   <TableRow>
                                     <TableHead>Material</TableHead>
                                     <TableHead className="text-right">Qty</TableHead>
-                                    <TableHead>Unit</TableHead>
+                                    <TableHead>Lot</TableHead>
                                     {showMoney && (<TableHead className="text-right">Unit Price</TableHead>)}
                                     {showMoney && (<TableHead className="text-right">Cost</TableHead>)}
                                   </TableRow>
@@ -923,7 +923,7 @@ export default function Batches() {
                                     <TableRow key={mi}>
                                       <TableCell className="font-medium py-1.5">{m.materialName}</TableCell>
                                       <TableCell className="text-right py-1.5">{m.quantity}</TableCell>
-                                      <TableCell className="py-1.5">{m.unit}</TableCell>
+                                      <TableCell className="py-1.5 font-mono text-xs">{lotOf(m) || '—'}</TableCell>
                                       {showMoney && (<TableCell className="text-right py-1.5">DH{Number(m.unitPrice).toFixed(2)}</TableCell>)}
                                       {showMoney && (<TableCell className="text-right font-medium py-1.5">DH{(m.quantity * m.unitPrice).toFixed(2)}</TableCell>)}
                                     </TableRow>
@@ -1156,7 +1156,7 @@ export default function Batches() {
                             <TableRow>
                               <TableHead>Material</TableHead>
                               <TableHead className="text-right">Qty</TableHead>
-                              <TableHead>Unit</TableHead>
+                              <TableHead>Lot</TableHead>
                               {showMoney && (<TableHead className="text-right">Unit Price</TableHead>)}
                               {showMoney && (<TableHead className="text-right">Cost</TableHead>)}
                             </TableRow>
@@ -1166,7 +1166,7 @@ export default function Batches() {
                               <TableRow key={i}>
                                 <TableCell className="font-medium">{m.materialName}</TableCell>
                                 <TableCell className="text-right">{m.quantity}</TableCell>
-                                <TableCell>{m.unit}</TableCell>
+                                <TableCell className="font-mono text-xs">{lotOf(m) || '—'}</TableCell>
                                 {showMoney && (<TableCell className="text-right">DH{Number(m.unitPrice).toFixed(2)}</TableCell>)}
                                 {showMoney && (<TableCell className="text-right font-medium">DH{(m.quantity * m.unitPrice).toFixed(2)}</TableCell>)}
                               </TableRow>
