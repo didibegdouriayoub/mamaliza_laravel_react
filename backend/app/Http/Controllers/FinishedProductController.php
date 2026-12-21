@@ -227,14 +227,21 @@ class FinishedProductController extends Controller
     public function openBox(Request $request, FinishedProduct $finishedProduct, \App\Services\FinishedStockService $stock)
     {
         abort_unless($finishedProduct->type === 'box', 422, 'Only a carton (box) product can be opened.');
-        $validated = $request->validate(['count' => 'required|integer|min:1|max:1000']);
+        $validated = $request->validate(['count' => 'required|integer|min:1|max:1000', 'lot_id' => 'nullable|integer']);
 
-        $available = (int) floor($stock->available($finishedProduct->id));
+        $lotId = $validated['lot_id'] ?? null;
+        if ($lotId) {
+            $lot = \App\Models\FinishedGoodsLot::where('finished_product_id', $finishedProduct->id)->find($lotId);
+            abort_unless($lot, 422, 'That lot does not belong to this carton product.');
+            $available = (int) floor($lot->qty_remaining);
+        } else {
+            $available = (int) floor($stock->available($finishedProduct->id));
+        }
         if ($validated['count'] > $available) {
             abort(422, "Only {$available} sealed carton(s) in stock.");
         }
 
-        \Illuminate\Support\Facades\DB::transaction(fn () => $stock->openBox($finishedProduct, $validated['count'], null, 'Opened manually'));
+        \Illuminate\Support\Facades\DB::transaction(fn () => $stock->openBox($finishedProduct, $validated['count'], null, 'Opened manually', $lotId));
 
         return response()->json($this->loadProduct($finishedProduct->id));
     }

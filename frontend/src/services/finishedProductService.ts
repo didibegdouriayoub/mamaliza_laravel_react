@@ -93,8 +93,8 @@ export const finishedProductService = {
   delete: (id: number): Promise<void> =>
     apiClient.fetch(`/finished-products/${id}`, { method: 'DELETE' }, raw).then(() => undefined),
 
-  openBox: (id: number, count: number): Promise<FinishedProduct> =>
-    apiClient.fetch(`/finished-products/${id}/open-box`, { method: 'POST', body: JSON.stringify({ count }) }, raw),
+  openBox: (id: number, count: number, lotId?: number): Promise<FinishedProduct> =>
+    apiClient.fetch(`/finished-products/${id}/open-box`, { method: 'POST', body: JSON.stringify({ count, lot_id: lotId ?? null }) }, raw),
 
   getStock: (id: number): Promise<FinishedStockDetail> =>
     apiClient.fetch(`/finished-products/${id}/stock`, { method: 'GET' }, raw),

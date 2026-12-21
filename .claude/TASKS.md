@@ -641,3 +641,5 @@ Still open / not built: T16.1, T12.23, T12.26, T13.49 (in progress), T24.7, D2.
 | F2 | API `POST /inventory/transport` (lots + shares, money permission) and "real cost per kg" used for batch ingredient prices | 🔴 | ✅ |
 | F3 | Inventory page: "Transport fee" button - tick lots, total, transporter, split by weight preview (editable), save; price column shows price + transport | 🔴 | ✅ |
 | F4 | Recipes / Estimation / Batch forms use the real cost per kg | 🟠 | ✅ |
+
+| G1 | Finished goods: open a carton from the lot you choose (not always the oldest) | ✅ done locally, not pushed |

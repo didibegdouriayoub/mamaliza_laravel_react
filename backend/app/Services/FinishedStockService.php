@@ -256,9 +256,9 @@ class FinishedStockService
      * Open $count sealed cartons: carton lots go down, the pieces appear as loose lots with the carton's date.
      * Returns how many cartons were really opened (limited by sealed stock).
      */
-    public function openBox(FinishedProduct $box, int $count, ?int $orderId = null, ?string $reason = null): int
+    public function openBox(FinishedProduct $box, int $count, ?int $orderId = null, ?string $reason = null, ?int $lotId = null): int
     {
-        $taken = $this->takeFromLots($box->id, $count, 'open_box', $reason, null, $orderId);
+        $taken = $this->takeFromLots($box->id, $count, 'open_box', $reason, $lotId, $orderId);
         $opened = (int) array_sum(array_column($taken, 'qty'));
         $this->adjustTotal($box->id, -$opened);
 
