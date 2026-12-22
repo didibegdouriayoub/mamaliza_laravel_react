@@ -122,25 +122,41 @@ export default function Inventory() {
 
   useEffect(() => { loadData(); }, []);
 
+  // Packaging the finishing logs used after the chosen date (they leave no history lines)
+  const [finishingUsage, setFinishingUsage] = useState<Record<string, { date: string; qty: number }[]>>({});
+  useEffect(() => {
+    if (!dateFilter) { setFinishingUsage({}); return; }
+    let cancelled = false;
+    inventoryService.getPackagingUsageSince(dateFilter)
+      .then((d: any) => { if (!cancelled) setFinishingUsage(d || {}); })
+      .catch(() => { if (!cancelled) setFinishingUsage({}); });
+    return () => { cancelled = true; };
+  }, [dateFilter]);
+
   // Reconstruct stock at a specific date using history
   const getStockAtDate = (item: InventoryItem, date: string): number | null => {
     if (!date) return null;
-    if (!item.history || item.history.length === 0) {
-      return item.createdAt <= date ? item.quantity : null;
-    }
-    // Walk backwards through history to reconstruct
-    let qty = item.quantity;
-    const sortedHistory = [...item.history]
+    const usage = finishingUsage[String(item.id)] || [];
+    const sortedHistory = [...(item.history || [])]
       .filter(h => h.field === 'quantity')
       .sort((a, b) => b.changedAt.localeCompare(a.changedAt));
 
+    // Walk backwards through history to reconstruct (the oldest change after the date wins)
+    let qty = item.quantity;
+    let cutoff = ''; // day of that oldest change: the stock before it already counts finishing use up to then
     for (const h of sortedHistory) {
       // compare the day only, so changes made on the chosen day itself are kept
       if (h.changedAt.slice(0, 10) > date) {
         qty = Number(h.oldValue);
+        cutoff = h.changedAt.slice(0, 10);
       }
     }
-    return item.createdAt <= date ? qty : null;
+    // Finishing logs take packaging with no history line: add back what they used after the date,
+    // but only up to the change we rewound to (what happened after it is already left out)
+    const usedByFinishing = usage
+      .filter(u => u.date > date && (!cutoff || u.date <= cutoff))
+      .reduce((sum, u) => sum + Number(u.qty), 0);
+    return item.createdAt <= date ? qty + usedByFinishing : null;
   };
 
   const filtered = items.filter(i => {

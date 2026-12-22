@@ -46,6 +46,36 @@ class InventoryItemController extends Controller
         return response()->json($records);
     }
 
+    /**
+     * Packaging the finishing logs used AFTER a date, per inventory item, as [{date, qty}]. Finishing logs
+     * take packaging straight from stock with no history line, so the "Stock at date" filter adds back
+     * the part the history rewind does not cover (batches already have their own history lines).
+     */
+    public function packagingUsageSince(Request $request)
+    {
+        $data = $request->validate(['date' => 'required|date']);
+
+        $logs = \App\Models\FinishingLog::with('product.materials')
+            ->whereDate('date', '>', $data['date'])
+            ->get()
+            // trace-only logs made by lots:backfill-codes never touched stock
+            ->reject(fn ($l) => str_starts_with((string) $l->notes, \App\Console\Commands\BackfillLotCodes::MARKER));
+
+        $used = [];
+        foreach ($logs as $log) {
+            foreach ($log->product?->materials ?? [] as $mat) {
+                $qty = round((float) $mat->qty_per_piece * (int) $log->pieces_produced, 3);
+                if ($qty <= 0) continue;
+                $used[(int) $mat->inventory_item_id][] = [
+                    'date' => \Illuminate\Support\Carbon::parse($log->date)->toDateString(),
+                    'qty'  => $qty,
+                ];
+            }
+        }
+
+        return response()->json((object) $used);
+    }
+
     public function store(Request $request)
     {
         if (!\App\Support\Money::visible()) {

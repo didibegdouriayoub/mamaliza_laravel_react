@@ -644,3 +644,4 @@ Still open / not built: T16.1, T12.23, T12.26, T13.49 (in progress), T24.7, D2.
 
 | G1 | Finished goods: open a carton from the lot you choose (not always the oldest) | ✅ done locally, not pushed |
 | G2 | Inventory "Stock at date" filter: load stock history so packaging quantities rewind to the chosen date (day-level compare) | ✅ done locally, not pushed |
+| G3 | "Stock at date": add back packaging used by finishing logs (no history lines) via GET /inventory/packaging-usage | ✅ done locally, not pushed |
