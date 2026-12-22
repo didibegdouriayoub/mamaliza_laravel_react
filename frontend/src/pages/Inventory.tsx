@@ -78,10 +78,17 @@ export default function Inventory() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [invRaw, supData] = await Promise.all([
+      const [invRaw, supData, histRaw] = await Promise.all([
         inventoryService.getAll(),
-        supplierService.getAll()
+        supplierService.getAll(),
+        inventoryService.getAllHistory().catch(() => []),
       ]);
+      // Group the stock history by item so "Stock at date" can rewind each item's quantity
+      const historyByItem: Record<string, any[]> = {};
+      (histRaw || []).forEach((h: any) => {
+        const key = String(h.itemId ?? h.item_id);
+        (historyByItem[key] ||= []).push(mapHistoryRecord(h));
+      });
       // supplierId / minStock / createdAt now come as camelCase from apiClient.
       // supplier is a nested object — flatten name & id.
       const invData = (invRaw || []).map((item: any) => {
@@ -104,7 +111,7 @@ export default function Inventory() {
           code: item.code || '',
           leadTimeDays: Number(item.leadTimeDays ?? item.lead_time_days) || 0,
           createdAt: item.createdAt?.split('T')[0] || item.created_at?.split('T')[0] || '',
-          history: [],
+          history: historyByItem[String(item.id)] || [],
         };
       });
       setItems(invData);
@@ -128,7 +135,8 @@ export default function Inventory() {
       .sort((a, b) => b.changedAt.localeCompare(a.changedAt));
 
     for (const h of sortedHistory) {
-      if (h.changedAt > date) {
+      // compare the day only, so changes made on the chosen day itself are kept
+      if (h.changedAt.slice(0, 10) > date) {
         qty = Number(h.oldValue);
       }
     }
